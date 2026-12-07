@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Secret Santa generator: draw names online, no sign-up, with exclusions</title>
+<meta name="description" content="Free Secret Santa / gift exchange name picker for December 2026. Draw names online in your browser: no account, no email, exclusion pairs supported (couples, coworkers). Printable result and CSV export. For the query \"secret santa generator\" or \"christmas name draw\"." />
+<link rel="canonical" href="https://ricco020.github.io/secret-santa-generator/" />
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1.2rem; color: #222; background: #fafafa; }
+  @media (prefers-color-scheme: dark) { body { background: #1a1a1a; color: #ddd; } a { color: #6cf; } }
+  h1 { font-size: 1.7rem; margin-bottom: 0.3rem; }
+  h2 { font-size: 1.25rem; margin-top: 2.2rem; border-bottom: 1px solid #999; padding-bottom: 0.3rem; }
+  .subtitle { color: #666; font-size: 1rem; margin-bottom: 1.2rem; }
+  .cta { display: inline-block; background: #1a73e8; color: #fff; padding: 0.7rem 1.4rem; border-radius: 6px; text-decoration: none; font-weight: 600; margin: 0.4rem 0; }
+  .cta:hover { background: #1558b0; }
+  .secondary { display: inline-block; padding: 0.6rem 1.1rem; border-radius: 6px; text-decoration: none; border: 1px solid #999; margin: 0.3rem 0.4rem 0.3rem 0; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+  textarea { width: 100%; box-sizing: border-box; font: 14px/1.5 ui-monospace, monospace; padding: 0.5rem; border: 1px solid #999; border-radius: 6px; background: inherit; color: inherit; }
+  input[type=text] { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid #999; border-radius: 6px; background: inherit; color: inherit; width: 8rem; }
+  label { font-weight: 600; display: block; margin: 1rem 0 0.3rem; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; margin-top: 0.8rem; }
+  @media (max-width: 600px) { table { display: block; overflow-x: auto; } }
+  th, td { border: 1px solid #999; padding: 0.4rem 0.6rem; text-align: left; }
+  th { background: #eee; }
+  @media (prefers-color-scheme: dark) { th { background: #333; } }
+  .note { font-size: 0.9rem; color: #666; }
+  .err { color: #b3261e; font-weight: 600; }
+  .ok { color: #1a7f37; font-weight: 600; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #999; font-size: 0.9rem; color: #666; }
+  @media print { .noprint { display: none; } body { background: #fff; color: #000; } }
+</style>
+</head>
+<body>
+
+<h1>Secret Santa generator: draw names online, no sign-up</h1>
+<p class="subtitle">A free gift exchange name picker for December 2026. Add the participants, optionally forbid pairs (couples, office mates), and draw. Everything runs in your browser: no account, no email, nothing is sent anywhere.</p>
+
+<p class="noprint"><a class="cta" href="https://tidysheets.shop/p/christmas-holiday-planner">Christmas holiday planner (PDF, 5 pages, $5)</a>
+<span class="note">The draw gives you who gives to whom. The planner keeps the gift list with a budget per person, the cards and the dinner plan, so nothing is forgotten in the last week.</span></p>
+
+<div class="noprint">
+<label for="names">Participants, one per line</label>
+<textarea id="names" rows="6" placeholder="Alice&#10;Bob&#10;Carol&#10;Dave">Alice
+Bob
+Carol
+Dave
+Eve
+Frank</textarea>
+
+<label for="excl">Exclusions, one per line: "Alice > Bob" means the pair is excluded both ways</label>
+<textarea id="excl" rows="3" placeholder="Alice > Bob"></textarea>
+
+<label for="budget">Gift budget per person (optional, shown on the result)</label>
+<input type="text" id="budget" placeholder="e.g. $25" />
+
+<p style="margin-top:1.2rem">
+<button class="cta" id="drawBtn">Draw names</button>
+<span id="msg"></span>
+</p>
+</div>
+
+<h2 class="noprint">Result</h2>
+<div id="result"></div>
+<p class="noprint">
+<button class="secondary" id="redrawBtn">Re-draw</button>
+<button class="secondary" id="copyBtn">Copy list</button>
+<button class="secondary" id="csvBtn">Download CSV</button>
+<button class="secondary" id="printBtn">Print</button>
+</p>
+
+<h2>How it works</h2>
+<p>Each participant draws exactly one other participant, and nobody draws themselves. Exclusion lines like <code>Alice &gt; Bob</code> remove that pair in both directions, so couples or coworkers never draw each other. Lines with unknown names are ignored and counted. The draw is a random valid assignment found by backtracking; if the constraints make a draw impossible, the tool says so instead of forcing one. Groups up to about 40 participants are fine; larger groups may hit the search limit.</p>
+<p class="note">Names are kept in this browser's local storage only, so a reload does not lose them. The draw itself is never stored: re-drawing gives a new random assignment.</p>
+
+<footer>
+Free tool by <a href="https://ricco020.github.io/">ricco020.github.io</a> (source on <a href="https://github.com/ricco020/secret-santa-generator">GitHub</a>). No account, no tracking, no data leaves your browser. The planner link above is our own product sold on tidysheets.shop.
+</footer>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  var namesEl = document.getElementById('names');
+  var exclEl = document.getElementById('excl');
+  var budgetEl = document.getElementById('budget');
+  var msgEl = document.getElementById('msg');
+  var resultEl = document.getElementById('result');
+
+  try {
+    namesEl.value = localStorage.getItem('ssg_names') || namesEl.value;
+    exclEl.value = localStorage.getItem('ssg_excl') || '';
+    budgetEl.value = localStorage.getItem('ssg_budget') || '';
+  } catch (e) {}
+  function save() {
+    try {
+      localStorage.setItem('ssg_names', namesEl.value);
+      localStorage.setItem('ssg_excl', exclEl.value);
+      localStorage.setItem('ssg_budget', budgetEl.value);
+    } catch (e) {}
+  }
+  namesEl.addEventListener('input', save);
+  exclEl.addEventListener('input', save);
+  budgetEl.addEventListener('input', save);
+
+  var lastAssign = null, lastNames = null;
+
+  function render(assign, names, budget) {
+    var html = '<table><tr><th>Giver</th><th>Receives from</th><th>Gives to</th>' + (budget ? '<th>Budget</th>' : '') + '</tr>';
+    var byReceiver = {};
+    assign.forEach(function (r, g) { byReceiver[r] = names[g]; });
+    assign.forEach(function (r, g) {
+      html += '<tr><td>' + esc(names[g]) + '</td><td>' + esc(byReceiver[g]) + '</td><td>' + esc(names[r]) + '</td>' + (budget ? '<td>' + esc(budget) + '</td>' : '') + '</tr>';
+    });
+    html += '</table>';
+    resultEl.innerHTML = html;
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function doDraw() {
+    var names = parseParticipants(namesEl.value);
+    if (names.length < 2) { msgEl.innerHTML = '<span class="err">Add at least 2 participants.</span>'; return; }
+    if (names.length > 60) { msgEl.innerHTML = '<span class="err">More than 60 participants: split the group.</span>'; return; }
+    var parsed = parseExclusions(exclEl.value, names);
+    var assign = draw(names, parsed.excl);
+    if (!assign) {
+      msgEl.innerHTML = '<span class="err">No valid draw exists with these exclusions. Remove some exclusion lines.</span>';
+      resultEl.innerHTML = '';
+      return;
+    }
+    lastAssign = assign; lastNames = names;
+    var budget = budgetEl.value.trim();
+    render(assign, names, budget);
+    msgEl.innerHTML = '<span class="ok">Drawn: ' + names.length + ' participants' + (parsed.ignored ? ', ' + parsed.ignored + ' exclusion line(s) ignored' : '') + '.</span>';
+  }
+
+  document.getElementById('drawBtn').addEventListener('click', doDraw);
+  document.getElementById('redrawBtn').addEventListener('click', doDraw);
+  document.getElementById('copyBtn').addEventListener('click', function () {
+    if (!lastAssign) return;
+    var budget = budgetEl.value.trim();
+    var lines = lastAssign.map(function (r, g) { return lastNames[g] + ' -> ' + lastNames[r] + (budget ? ' (' + budget + ')' : ''); });
+    var txt = lines.join('\n');
+    if (navigator.clipboard) navigator.clipboard.writeText(txt);
+  });
+  document.getElementById('csvBtn').addEventListener('click', function () {
+    if (!lastAssign) return;
+    var budget = budgetEl.value.trim();
+    var rows = ['giver,receiver' + (budget ? ',budget' : '')];
+    lastAssign.forEach(function (r, g) { rows.push('"' + lastNames[g] + '","' + lastNames[r] + '"' + (budget ? ',"' + budget + '"' : '')); });
+    var blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'secret-santa-draw.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  document.getElementById('printBtn').addEventListener('click', function () { window.print(); });
+})();
+</script>
+</body>
+</html>
